@@ -94,6 +94,12 @@ export interface PluginSettings {
   allowedRedirectDomains: string
   /** 是否在WS连接前进行探测 */
   wsPreProbeEnabled: boolean
+  /** 是否启用 Agent Chat 入口 */
+  agentChatEnabled: boolean
+  /** Agent 服务地址 */
+  agentApi: string
+  /** Agent 服务访问令牌 */
+  agentToken: string
   /** 移动端消息通知距顶距离（px）/ Mobile toast top offset (px) */
   mobileToastTop: number
   /** 手机端失焦延迟暂停同步 / Mobile blur pause delay */
@@ -158,6 +164,9 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   autoRedirectEnabled: true,
   allowedRedirectDomains: "",
   wsPreProbeEnabled: true,
+  agentChatEnabled: true,
+  agentApi: "",
+  agentToken: "",
   // 手机 110，平板 126，与 CSS 硬编码值一致 / Phone 110, tablet 126, matches CSS defaults
   mobileToastTop: Platform.isTablet ? 126 : 110,
   mobileBlurPauseEnabled: true,
@@ -1343,6 +1352,47 @@ export class SettingTab extends PluginSettingTab {
       set.lastElementChild as HTMLElement,
       $("setting.remote.client_name_desc") + "\n*(隐私提示：若不配置将默认回退为操作系统通用标识，如需自定义建议使用不包含您真实全名或设备隐私特征的代号)*"
     )
+
+    new Setting(set).setDesc($("setting.agent.title_desc")).setHeading().setClass("fast-note-sync-settings-tag-desc")
+
+    new Setting(set).setName($("setting.agent.enabled")).setClass("fns-setting-item-checkbox").addToggle((toggle) =>
+      toggle.setValue(this.plugin.settings.agentChatEnabled).onChange(async (value) => {
+        this.plugin.settings.agentChatEnabled = value
+        await this.plugin.saveSettings()
+      }),
+    )
+    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.agent.enabled_desc"))
+
+    new Setting(set).setName($("setting.agent.api_url")).addText((text) =>
+      text
+        .setPlaceholder($("setting.agent.api_url_placeholder"))
+        .setValue(this.plugin.settings.agentApi)
+        .onChange(async (value) => {
+          this.plugin.settings.agentApi = value.replace(/\/+$/, "")
+          await this.plugin.saveSettings()
+        }),
+    )
+    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.agent.api_url_desc"))
+
+    new Setting(set).setName($("setting.agent.api_token")).addText((text) =>
+      text
+        .setPlaceholder($("setting.agent.api_token_placeholder"))
+        .setValue(this.plugin.settings.agentToken)
+        .onChange(async (value) => {
+          this.plugin.settings.agentToken = value
+          await this.plugin.saveSettings()
+        }),
+    )
+    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.agent.api_token_desc"))
+
+    new Setting(set).setName($("setting.agent.open_chat")).addButton((btn) =>
+      btn
+        .setButtonText($("setting.agent.open_chat_button"))
+        .setCta()
+        .onClick(() => {
+          void this.plugin.activateAgentChatView()
+        }),
+    )
   }
 
   private renderShortcutSettings(set: HTMLElement) {
@@ -1923,4 +1973,3 @@ export class InputModal extends Modal {
     this.contentEl.empty();
   }
 }
-

@@ -1,9 +1,10 @@
 import { Plugin, Platform, addIcon } from "obsidian";
 
-import { dump, dumpError, checkAndNotifyCaseConflict, setLogEnabled, isPathMatch, parseRules, stringifyRules, getPluginDir, showSyncNotice, loadApiToken, saveApiToken, loadApiUrl, saveApiUrl, loadVault, saveVault, loadAutoRedirect, saveAutoRedirect, loadWsPreProbe, saveWsPreProbe } from "./lib/utils/helpers";
+import { dump, dumpError, checkAndNotifyCaseConflict, setLogEnabled, isPathMatch, parseRules, stringifyRules, getPluginDir, showSyncNotice, loadApiToken, saveApiToken, loadApiUrl, saveApiUrl, loadVault, saveVault, loadAutoRedirect, saveAutoRedirect, loadWsPreProbe, saveWsPreProbe, loadAgentApiUrl, saveAgentApiUrl, loadAgentApiToken, saveAgentApiToken } from "./lib/utils/helpers";
 import { clearAllTempChunks, abortAllFileOperations, resetFileOperations } from "./lib/sync/operator_file";
 import { SettingTab, PluginSettings, DEFAULT_SETTINGS } from "./setting";
 import { SyncLogView, SYNC_LOG_VIEW_TYPE } from "./views/sync-log-view";
+import { AgentChatView, AGENT_CHAT_VIEW_TYPE } from "./views/agent-chat-view";
 import { ShareIndicatorManager } from "./lib/ui/share_indicator_manager";
 import { FolderSnapshotManager } from "./lib/storage/folder_snapshot_manager";
 import { AppWithInternal } from "./lib/utils/types";
@@ -36,6 +37,8 @@ interface LegacySettings extends Partial<PluginSettings> {
   vault?: string;
   autoRedirectEnabled?: boolean;
   wsPreProbeEnabled?: boolean;
+  agentApi?: string;
+  agentToken?: string;
   syncExcludeFolders?: string;
   configExclude?: string;
   configExcludeWhitelist?: string;
@@ -421,6 +424,7 @@ export default class FastSync extends Plugin {
       // 1. 初始化统计和日志 (UI)
       void SyncLogManager.getInstance().init(this)
       this.registerView(SYNC_LOG_VIEW_TYPE, (leaf) => new SyncLogView(leaf, this))
+      this.registerView(AGENT_CHAT_VIEW_TYPE, (leaf) => new AgentChatView(leaf, this))
 
       // 2. 注册命令
       this.addCommand({
@@ -436,6 +440,14 @@ export default class FastSync extends Plugin {
         name: $("ui.log.debug_title"),
         callback: () => {
           new DebugLogModal(this.app).open();
+        },
+      });
+
+      this.addCommand({
+        id: "open-agent-chat",
+        name: $("ui.agent_chat.open"),
+        callback: () => {
+          void this.activateAgentChatView();
         },
       });
 
@@ -596,8 +608,12 @@ export default class FastSync extends Plugin {
     const wsPreProbe = await loadWsPreProbe(this.app, this, data?.wsPreProbeEnabled);
     this.settings.wsPreProbeEnabled = wsPreProbe;
 
+    // 3.2 处理 Agent 服务地址和令牌 (LocalStorage > data.json)
+    this.settings.agentApi = await loadAgentApiUrl(this.app, this, data?.agentApi);
+    this.settings.agentToken = await loadAgentApiToken(this.app, this, data?.agentToken);
+
     // 如果原始 data.json 中存有敏感信息或环境特定信息，标记迁移以触发后续的清理保存
-    if (data && (data.apiToken || data.api || data.vault || data.autoRedirectEnabled !== undefined || data.wsPreProbeEnabled !== undefined)) {
+    if (data && (data.apiToken || data.api || data.vault || data.autoRedirectEnabled !== undefined || data.wsPreProbeEnabled !== undefined || data.agentApi || data.agentToken)) {
       hasMigration = true;
     }
 
@@ -734,8 +750,8 @@ export default class FastSync extends Plugin {
 
     this.localStorageManager.setInternalExcludes(internalRules);
 
-    // 从 settings 副本中移除 apiToken, api, vault, autoRedirectEnabled, wsPreProbeEnabled，确保其不被存入 data.json
-    const { apiToken, api, vault, autoRedirectEnabled, wsPreProbeEnabled, ...restSettings } = this.settings;
+    // 从 settings 副本中移除敏感/环境特定信息，确保其不被存入 data.json
+    const { apiToken, api, vault, autoRedirectEnabled, wsPreProbeEnabled, agentApi, agentToken, ...restSettings } = this.settings;
 
     const settingsToSave = {
       ...restSettings,
@@ -748,6 +764,8 @@ export default class FastSync extends Plugin {
     await saveVault(this.app, this, vault || "");
     await saveAutoRedirect(this.app, this, autoRedirectEnabled || false);
     await saveWsPreProbe(this.app, this, wsPreProbeEnabled !== false);
+    await saveAgentApiUrl(this.app, this, agentApi || "");
+    await saveAgentApiToken(this.app, this, agentToken || "");
 
     await this.saveData(settingsToSave)
   }
@@ -904,6 +922,26 @@ export default class FastSync extends Plugin {
         void workspace.revealLeaf(leaf);
         rightSplit.expand();
       }
+    }
+  }
+
+  async activateAgentChatView() {
+    const { workspace } = this.app;
+    const rightSplit = workspace.rightSplit;
+    const leaves = workspace.getLeavesOfType(AGENT_CHAT_VIEW_TYPE);
+
+    if (leaves.length > 0) {
+      const leaf = leaves[0];
+      void workspace.revealLeaf(leaf);
+      rightSplit.expand();
+      return;
+    }
+
+    const leaf = workspace.getRightLeaf(false);
+    await leaf?.setViewState({ type: AGENT_CHAT_VIEW_TYPE, active: true });
+    if (leaf) {
+      void workspace.revealLeaf(leaf);
+      rightSplit.expand();
     }
   }
 

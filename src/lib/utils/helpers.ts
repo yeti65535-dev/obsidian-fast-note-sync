@@ -983,6 +983,52 @@ export async function loadApiToken(app: App, plugin: FastSync, dataJsonToken?: s
 }
 
 /**
+ * 保存 Agent 服务地址：设备本地存储，避免配置同步时泄露环境信息。
+ */
+export async function saveAgentApiUrl(app: App, plugin: FastSync, apiUrl: string): Promise<void> {
+  plugin.localStorageManager.setMetadata("agentApiUrl", apiUrl)
+}
+
+/**
+ * 获取 Agent 服务地址：优先设备本地存储，兼容旧 data.json。
+ */
+export async function loadAgentApiUrl(app: App, plugin: FastSync, dataJsonApi?: string): Promise<string> {
+  const apiUrl = plugin.localStorageManager.getMetadata("agentApiUrl")
+  if (!apiUrl && dataJsonApi) {
+    return dataJsonApi
+  }
+  return (apiUrl as string) || ""
+}
+
+/**
+ * 保存 Agent 访问令牌：混淆后仅保存在设备本地。
+ */
+export async function saveAgentApiToken(app: App, plugin: FastSync, token: string): Promise<void> {
+  const encrypted = obfuscateToken(app, token);
+  plugin.localStorageManager.setMetadata("agentApiToken", encrypted)
+}
+
+/**
+ * 获取 Agent 访问令牌：支持读取历史明文并自动升级为混淆存储。
+ */
+export async function loadAgentApiToken(app: App, plugin: FastSync, dataJsonToken?: string): Promise<string> {
+  let token = plugin.localStorageManager.getMetadata("agentApiToken") as string;
+
+  if (!token && dataJsonToken) {
+    token = dataJsonToken;
+  }
+
+  if (!token) return "";
+
+  if (token.startsWith("fns-enc:")) {
+    return deobfuscateToken(app, token);
+  }
+
+  void saveAgentApiToken(app, plugin, token);
+  return token;
+}
+
+/**
  * 安全地将未知类型转换为字符串，避免 [object Object]
  * Safely convert unknown to string, avoiding [object Object]
  */

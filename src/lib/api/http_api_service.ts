@@ -77,6 +77,16 @@ export interface NoteListResponse {
     pager: Pager;
 }
 
+export interface NoteDetailResponse {
+    id: number;
+    path: string;
+    pathHash: string;
+    content: string;
+    size?: number;
+    mtime?: number;
+    updatedAt?: string;
+}
+
 export interface FileListResponse {
     list: {
         id: number;
@@ -498,6 +508,58 @@ export class HttpApiService {
         }
 
         return res.data || { list: [], pager: { page, pageSize, totalRows: 0, totalPages: 0 } };
+    }
+
+    /**
+     * 获取指定笔记内容
+     */
+    async getNote(path: string): Promise<NoteDetailResponse> {
+        const params = new URLSearchParams({
+            vault: this.plugin.settings.vault,
+            path: path,
+            pathHash: hashContent(path).toString(),
+            isRecycle: "false"
+        });
+
+        const endpoint = `/api/note?${params.toString()}`;
+        const { status, json } = await this.request(endpoint, {
+            method: "GET"
+        });
+
+        if (status !== 200 || !this.isSuccess(json)) {
+            const res = json as ApiResponse<unknown>;
+            throw new Error(res?.message || `HTTP ${status}: Failed to fetch note`);
+        }
+
+        const res = json as ApiResponse<NoteDetailResponse>;
+        return res.data;
+    }
+
+    /**
+     * 创建或更新指定笔记
+     */
+    async createOrUpdateNote(path: string, content: string): Promise<boolean> {
+        const now = Date.now();
+        const endpoint = `/api/note`;
+        const { status, json } = await this.request(endpoint, {
+            method: "POST",
+            body: JSON.stringify({
+                vault: this.plugin.settings.vault,
+                path,
+                pathHash: hashContent(path).toString(),
+                content,
+                contentHash: hashContent(content).toString(),
+                ctime: now,
+                mtime: now,
+            })
+        });
+
+        if (status !== 200 || !this.isSuccess(json)) {
+            const res = json as ApiResponse<unknown>;
+            throw new Error(res?.message || `HTTP ${status}: Failed to write note`);
+        }
+
+        return true;
     }
 
     /**

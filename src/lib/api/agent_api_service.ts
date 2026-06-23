@@ -19,13 +19,17 @@ export class AgentApiService {
   constructor(private plugin: FastSync) { }
 
   isConfigured(): boolean {
-    return !!this.plugin.settings.agentApi;
+    return !!this.plugin.settings.agentApi || this.canUseFnsRelay();
   }
 
   async chat(message: string, conversationId: string): Promise<AgentChatResponse> {
+    if (!this.plugin.settings.agentApi && this.canUseFnsRelay()) {
+      return this.chatViaFnsRelay(message, conversationId);
+    }
+
     const base = this.plugin.settings.agentApi.replace(/\/+$/, "");
     if (!base) {
-      throw new Error("Agent service address is not configured.");
+      throw new Error("Agent service address is not configured and Fast Note Sync relay is unavailable.");
     }
 
     const headers: Record<string, string> = {
@@ -81,5 +85,59 @@ export class AgentApiService {
       raw: json,
     };
   }
-}
 
+  private canUseFnsRelay(): boolean {
+    return !!(this.plugin.settings.api && this.plugin.settings.apiToken && this.plugin.settings.vault);
+  }
+
+  private async chatViaFnsRelay(message: string, conversationId: string): Promise<AgentChatResponse> {
+    const requestId = `${conversationId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+    const inboxPath = `_Agent/inbox/${requestId}.md`;
+    const outboxPath = `_Agent/outbox/${requestId}.md`;
+    const createdAt = new Date().toISOString();
+    const clientName = this.plugin.getClientName();
+
+    const requestNote = [
+      "---",
+      `id: ${JSON.stringify(requestId)}`,
+      `conversationId: ${JSON.stringify(conversationId)}`,
+      `status: "new"`,
+      `createdAt: ${JSON.stringify(createdAt)}`,
+      `clientName: ${JSON.stringify(clientName)}`,
+      "---",
+      "",
+      message,
+      "",
+    ].join("\n");
+
+    await this.plugin.api.createOrUpdateNote(inboxPath, requestNote);
+
+    const deadline = Date.now() + 120000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 2500));
+      try {
+        const note = await this.plugin.api.getNote(outboxPath);
+        const reply = this.stripFrontmatter(note.content || "").trim();
+        if (reply) {
+          return {
+            conversationId,
+            message: reply,
+            role: "assistant",
+            raw: note,
+          };
+        }
+      } catch {
+        // The sidecar has not written the response note yet.
+      }
+    }
+
+    throw new Error(`Agent relay timed out waiting for ${outboxPath}`);
+  }
+
+  private stripFrontmatter(content: string): string {
+    if (!content.startsWith("---")) return content;
+    const end = content.indexOf("\n---", 3);
+    if (end === -1) return content;
+    return content.slice(end + 4).replace(/^\s+/, "");
+  }
+}

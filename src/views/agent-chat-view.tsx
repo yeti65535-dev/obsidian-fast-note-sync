@@ -64,6 +64,8 @@ const newId = () => `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 const AgentChatComponent = ({ plugin }: { plugin: FastSync }) => {
   const service = React.useMemo(() => new AgentApiService(plugin), [plugin]);
+  const canUseFnsRelay = !!(plugin.settings.api && plugin.settings.apiToken && plugin.settings.vault);
+  const transportLabel = plugin.settings.agentApi || (canUseFnsRelay ? $("ui.agent_chat.fns_relay") : $("ui.agent_chat.not_configured_short"));
   const [conversationId, setConversationId] = React.useState(() => `obsidian-${Date.now()}`);
   const [input, setInput] = React.useState("");
   const [isSending, setIsSending] = React.useState(false);
@@ -71,7 +73,7 @@ const AgentChatComponent = ({ plugin }: { plugin: FastSync }) => {
     {
       id: newId(),
       role: "system",
-      content: plugin.settings.agentApi ? $("ui.agent_chat.ready") : $("ui.agent_chat.not_configured"),
+      content: service.isConfigured() ? $("ui.agent_chat.ready") : $("ui.agent_chat.not_configured"),
     },
   ]);
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -120,19 +122,17 @@ const AgentChatComponent = ({ plugin }: { plugin: FastSync }) => {
       {
         id: newId(),
         role: "system",
-        content: plugin.settings.agentApi ? $("ui.agent_chat.ready") : $("ui.agent_chat.not_configured"),
+        content: service.isConfigured() ? $("ui.agent_chat.ready") : $("ui.agent_chat.not_configured"),
       },
     ]);
-  }, [plugin.settings.agentApi]);
+  }, [service]);
 
   return (
     <div className="fns-agent-chat">
       <div className="fns-agent-chat-header">
         <div>
           <div className="fns-agent-chat-title">{$("ui.agent_chat.title")}</div>
-          <div className="fns-agent-chat-subtitle">
-            {plugin.settings.agentApi || $("ui.agent_chat.not_configured_short")}
-          </div>
+          <div className="fns-agent-chat-subtitle">{transportLabel}</div>
         </div>
         <button
           className="clickable-icon fns-agent-chat-icon-button"
@@ -185,4 +185,3 @@ const AgentChatComponent = ({ plugin }: { plugin: FastSync }) => {
     </div>
   );
 };
-

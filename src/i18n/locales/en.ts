@@ -74,6 +74,7 @@ export default {
   "ui.agent_chat.ready": "Agent chat is ready. Send a message to start a conversation.",
   "ui.agent_chat.not_configured": "Agent service is not configured. Set the Agent service address in Remote Configuration first.",
   "ui.agent_chat.not_configured_short": "Agent service not configured",
+  "ui.agent_chat.fns_relay": "Fast Note Sync Relay",
   "ui.agent_chat.clear": "New conversation",
   "ui.agent_chat.you": "You",
   "ui.agent_chat.agent": "Agent",

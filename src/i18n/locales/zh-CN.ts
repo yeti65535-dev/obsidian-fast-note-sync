@@ -74,6 +74,7 @@ export default {
   "ui.agent_chat.ready": "Agent Chat 已就绪，可以发送消息开始对话。",
   "ui.agent_chat.not_configured": "尚未配置 Agent 服务。请先在远端配置里填写 Agent 服务地址。",
   "ui.agent_chat.not_configured_short": "Agent 服务未配置",
+  "ui.agent_chat.fns_relay": "Fast Note Sync Relay",
   "ui.agent_chat.clear": "新对话",
   "ui.agent_chat.you": "你",
   "ui.agent_chat.agent": "Agent",
